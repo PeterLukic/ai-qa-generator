@@ -63,32 +63,34 @@ function SourceUpload({
   accent = "gray",
 }: SourceUploadProps) {
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2
-          className={
-            prominent
-              ? "text-xl font-semibold text-gray-900"
-              : "text-base font-semibold text-gray-900"
-          }
-        >
-          {title}
-        </h2>
+    <div className="flex h-full flex-col">
+      <div className={prominent ? "" : "min-h-[72px]"}>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2
+            className={
+              prominent
+                ? "text-xl font-semibold text-gray-900"
+                : "text-base font-semibold text-gray-900"
+            }
+          >
+            {title}
+          </h2>
 
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-            required
-              ? "bg-red-50 text-red-700"
-              : "bg-gray-100 text-gray-600"
-          }`}
-        >
-          {required ? "Required" : "Optional"}
-        </span>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+              required
+                ? "bg-red-50 text-red-700"
+                : "bg-gray-100 text-gray-600"
+            }`}
+          >
+            {required ? "Required" : "Optional"}
+          </span>
+        </div>
+
+        <p className="mt-1 text-sm leading-5 text-gray-500">
+          {description}
+        </p>
       </div>
-
-      <p className="mt-1 text-sm text-gray-500">
-        {description}
-      </p>
 
       <label
         className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 transition hover:border-blue-500 ${
