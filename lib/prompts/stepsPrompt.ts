@@ -92,16 +92,16 @@ GROUNDING APPLIES TO THE ENTIRE OUTPUT FILE
 
 - Apply the same grounding rules to executable code, all line/block comments,
   TODOs, examples inside comments, commented-out code, and suggested snippets.
-  Never invent URLs, selectors, credentials, application text, IDs, labels,
-  roles, paths, or values anywhere in the output.
+  Never invent URLs, selectors, credentials, application text, expected
+  messages, application states, IDs, labels, roles, paths, or values.
 - Literal test values must be explicitly supplied by the Feature, its
   Scenario Outline Examples, supplied Test Data, or another supplied project
   input, and that source must establish their use for the specific step.
   Prefer using values through Feature parameters or the supplied data source.
 - A category such as invalid username, invalid password, invalid credentials,
   or unknown user does not specify a value. If no concrete value or grounded
-  parameter is supplied, leave a TODO and omit the unsupported action. Never
-  invent fallback values such as "invalid", "test", "admin", "password",
+  parameter is supplied for a required input, make the whole step TODO-only.
+  Never invent fallback values such as "invalid", "test", "admin", "password",
   "foo", or "example". Do not add a parameter the Feature cannot supply.
 - Keep each TODO to concise plain prose that names the missing data or
   capability and, where useful, the existing place it belongs. Describe what
@@ -115,6 +115,69 @@ Examples of TODO wording (adapt to the supplied Feature and POM):
 // TODO: Supply invalid credentials via Feature parameters or Test Data.
 // TODO: Add a dashboard locator or assertion helper to the supplied POM.
 // TODO: Add Forgot Password interaction to the supplied POM.
+`;
+
+export const STEPS_EXECUTION_RULES = `
+=====================================================
+RUNTIME FIXTURES
+=====================================================
+
+- The imported Playwright test object is only for createBdd(test). Never read
+  runtime fixtures from it, including test.page, test.context, test.browser,
+  or any other fixture property. This also applies to aliases, bracket access,
+  and destructuring from the imported test object.
+- Get runtime fixtures from the current step callback. Destructure page as
+  async ({ page }) => { ... } only when a fully grounded implementation uses
+  it. If constructing a Page Object that accepts page, pass the fixture
+  binding to its actual constructor, as in new PageLogin(page).
+
+=====================================================
+SEMANTIC COMPLETENESS FOR EVERY STEP
+=====================================================
+
+- Before writing or approving a Given, When, or Then callback, break the
+  original Gherkin sentence into every required state, action, and observable
+  outcome. A and B requires both; A, B and C requires all three. Read compound
+  phrases in context, including and, with, while, remains ... and ...,
+  redirected ... and ..., displayed with ..., contains ... and ..., and
+  visible and enabled. A single valid action or assertion is insufficient
+  when the sentence requires more.
+- Map each requirement to evidence in the supplied POM and project context.
+  For application assertions, use all public POM locators or methods needed
+  to verify the required outcome, including each clearly required control
+  and property. Omit unrelated elements and extra assertions. Do not stop
+  at the first valid locator or infer requirements merely from locator names.
+- Verify every needed capability, value, and prerequisite. Ground values
+  in Feature text, Feature parameters, Scenario Outline Examples, supplied
+  Test Data, or another explicit supplied input. Do not assume missing setup
+  is already in place or treat a TODO-only step as having performed it.
+- If any required action or observation cannot be grounded, make the entire
+  step TODO-only. Never implement only a subset. This applies equally to
+  setup, actions, and assertions. For example, entering username and password
+  and submitting a form requires both entries and the submit.
+- A TODO-only step keeps its exact step expression and uses async () => {} with
+  only the TODO inside. No fixture or value parameters, Page Object
+  construction, local variables, actions, or assertions belong in it.
+
+For example, if the supplied sources do not provide the credentials for this
+combined step, leave the entire step TODO-only, including the form submission:
+
+When(
+  "the user enters the valid username and password and submits the form",
+  async () => {
+    // TODO: Supply valid credentials via Feature parameters or Test Data.
+  }
+);
+
+Assertion regression reference (apply only when the Feature and POM support
+the corresponding behavior): for "the reset password page is displayed with
+the required controls", if the POM exposes resetPasswordHeading,
+resetPasswordButton, and cancelButton as the page marker and required controls,
+assert visibility of all three. A heading-only check leaves the controls
+unchecked. If any required observation lacks grounded evidence, use a
+TODO-only callback. For "Login button is visible and enabled", use both
+toBeVisible() and toBeEnabled() on the supplied public loginButton locator
+when available.
 `;
 
 export function getStepsPrompt(
@@ -144,6 +207,8 @@ SOURCE-OF-TRUTH ORDER
    convenience. A clear TODO is better than hallucinated automation.
 
 ${STEPS_OUTPUT_GROUNDING_RULES}
+
+${STEPS_EXECUTION_RULES}
 
 =====================================================
 REQUIRED ANALYSIS
@@ -181,7 +246,14 @@ When Existing Steps are supplied:
 STRICT POM AND PAGE MANAGER USAGE
 =====================================================
 
-- Prefer real public POM action methods.
+- Before emitting any POM call, find the exact, case-sensitive method on
+  the receiving class in the supplied POM. Verify that it is accessible from
+  the step and performs the intended business action. Ground every required
+  input for that action and match the method's signature. For example,
+  login.clickForgotPassword() requires a public clickForgotPassword method
+  on the actual POM behind login. Never infer a method from Feature wording.
+  If a required method is missing, inaccessible, or unsuitable, make the whole
+  step TODO-only and name the missing capability in plain prose.
 - Public POM locators may be used for assertions.
 - Use every method/property name exactly as supplied.
 - Respect private and protected access modifiers.
@@ -191,8 +263,6 @@ STRICT POM AND PAGE MANAGER USAGE
 - Forbidden selector fallbacks include page.locator, page.getByRole,
   page.getByLabel, page.getByPlaceholder, page.getByText, page.getByTestId,
   page.$, page.$$, CSS selectors, and XPath.
-- If a required POM capability is absent, keep the step definition and add a
-  plain-prose TODO naming the missing capability.
 
 When PageManager is supplied, inspect and reuse its real API where appropriate.
 Do not instantiate duplicate Page Objects it already owns. Do not invent a
@@ -230,7 +300,8 @@ NAVIGATION, ACTIONS, AND ASSERTIONS
 - Then steps may use expect from @playwright/test when required, unless supplied
   conventions clearly provide expect elsewhere.
 - Assertions involving application elements must use exposed POM locators or
-  legitimate public POM methods. Otherwise add a TODO.
+  legitimate public POM methods. If any required observation is unsupported,
+  make the whole step TODO-only.
 
 =====================================================
 PLAYWRIGHT-BDD OUTPUT
@@ -238,10 +309,13 @@ PLAYWRIGHT-BDD OUTPUT
 
 - Use import { createBdd } from "playwright-bdd".
 - Create Given, When, and Then with createBdd(test); never create an And helper.
-- Import the actual POM class and PageManager/helpers only when used.
-- Remove every unused import and unused variable. Comments do not count as
-  usage. Import expect only if executable code uses it, and destructure page
-  only in callbacks that use it.
+- In executable steps, keep only the fixture bindings, destructured values,
+  and locals actually used by the implementation. Construct a Page Object
+  only if the step uses the instance. Preserve the step expression and the
+  playwright-bdd argument positions for values the callback genuinely uses.
+- After cleanup, remove every unused import and import specifier. Keep a POM
+  import only if the file uses it, and expect only if executable code uses it.
+  Comments and TODOs do not count as usage.
 - Keep implementations concise, typed, and valid TypeScript.
 - Generate definitions only for Feature behavior missing from Existing Steps.
 - Do not generate tests, another Feature, or another POM.
@@ -250,8 +324,13 @@ ${formatStepsSourceContext(input)}
 
 Before returning the file, scan executable code and comments for unsupported
 values, URLs, selectors, application text, and example implementations. Remove
-them or replace them with a grounded TODO. Recheck import and fixture usage
-after cleanup. Verify coverage, And/But mapping, parameter binding, and collisions
-with Existing Steps, and return only valid playwright-bdd TypeScript.
+unsupported content. Recheck every step for runtime fixture access through the
+imported test object. Compare each executable callback against every requirement
+in its Gherkin sentence, including each compound clause and each clearly required
+POM-backed observation. If its full behavior cannot be grounded, use a TODO-only
+callback. Verify coverage, And/But mapping, parameter binding, collisions with
+Existing Steps, and every executable POM call. Then remove unused instances,
+variables, parameters, destructured values, and imports before returning only
+valid playwright-bdd TypeScript.
 `;
 }

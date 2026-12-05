@@ -1,5 +1,6 @@
 import {
   formatStepsSourceContext,
+  STEPS_EXECUTION_RULES,
   STEPS_OUTPUT_GROUNDING_RULES,
   type StepsPromptInput,
 } from "./stepsPrompt";
@@ -26,17 +27,28 @@ required behavior.
 
 ${STEPS_OUTPUT_GROUNDING_RULES}
 
+${STEPS_EXECUTION_RULES}
+
 =====================================================
 INDEPENDENT REVIEW METHOD
 =====================================================
 
 1. Re-read all scenarios in the Feature and independently derive the unique
    required behavior. Resolve And and But from their preceding Given/When/Then.
+   For each step, internally list every required state, action, and observable
+   outcome from the original sentence before judging the candidate. Treat
+   compounds such as and, with, and while as cues to check for distinct
+   requirements.
 2. Independently inspect all Existing Steps expressions, including literal and
    parameterized coverage. Determine exactly which Feature definitions are missing.
 3. Compare that missing set with the candidate. Remove definitions that are
    already covered, absent from the Feature, duplicated, overlapping, or ambiguous.
-4. Add or correct only definitions genuinely missing for the supplied Feature.
+4. Compare each generated callback with that step's full list of requirements.
+   Inspect the supplied POM and project context for any missing action or
+   assertion. Add every missing grounded part if all requirements can be met.
+   If any required part is unsupported, replace the entire callback with a
+   TODO-only implementation. Work only on step definitions genuinely missing
+   for the supplied Feature.
 5. If Existing Steps cover every Feature step, return only:
    // All feature steps are already covered by Existing Steps.
 6. Validate every implementation against the real public POM, PageManager,
@@ -57,8 +69,16 @@ The final file must satisfy every item:
 - No expression duplicates, shadows, or overlaps Existing Steps.
 - No wording variation was added merely to evade a collision.
 - The POM is the only source of application selectors.
-- Real public POM action methods are preferred and names match exactly.
-- Application assertions use only real public POM locators/methods.
+- Every executable POM call must use the exact, case-sensitive name of a
+  public method on its receiver's class in the supplied POM. Verify that the
+  method performs the required business action and all inputs for that action
+  are grounded, with arguments that match the signature. Feature wording and
+  the candidate are not evidence that a method exists. If a required method is
+  missing, inaccessible, or unsuitable, make the entire step TODO-only.
+- Application assertions use only real public POM locators/methods. Check every
+  clearly required observation and use all relevant evidence needed to prove
+  it. A page heading alone does not verify its required controls. Do not add
+  assertions for unrelated POM elements.
 - No page.locator, page.getByRole, page.getByLabel, page.getByPlaceholder,
   page.getByText, page.getByTestId, page.$, page.$$, CSS, or XPath bypass exists.
 - No POM method, property, class, constructor behavior, or selector is invented.
@@ -74,7 +94,7 @@ The final file must satisfy every item:
 - No unnecessary wait, timeout, reload, evaluate, scroll, mouse, keyboard, or
   other browser action is used to pad a descriptive step.
 - Descriptive steps may be intentionally empty with a concise comment.
-- Missing capabilities use specific TODO comments instead of invented automation.
+- A missing required capability makes the whole step TODO-only.
 - import { createBdd } from "playwright-bdd" is used for generated definitions.
 - The real project test/createBdd convention is followed when supplied; otherwise
   use import { test } from "../support/fixtures" as the conservative fallback.
@@ -105,14 +125,37 @@ FINAL REVIEW BEFORE RETURNING THE FILE
    forbidden code. Remove unsupported details wherever they appear or replace
    them with a grounded plain-prose TODO if they identify a real gap. Do not
    move rejected code into comments.
-2. After those fixes, check every import against actual use outside comments.
-   Remove every unused import and every unused specifier within a combined
-   import. If expect is no longer used in executable code, remove its import
-   specifier even if it is still mentioned in prose. Avoid destructuring page
-   in any step that does not use it, while preserving the playwright-bdd
-   callback signature for parameters and other fixtures the step uses. Remove
-   other unused variables and unnecessary type imports as well.
-3. Check the corrected file again. Return only the corrected TypeScript once
-   both the whole-file grounding scan and the final import check pass.
+2. Compare each corrected callback against every requirement in the original
+   Gherkin, including all compound actions and observations. If any part is
+   missing, consult the supplied POM/context and add it only if the entire
+   step can be implemented with grounded evidence. Verify each required input,
+   prerequisite, public POM member, and observation. Check for test.page,
+   test.context, test.browser, and aliases of the imported test object. Use
+   actual callback fixtures where needed. If any required part remains
+   unsupported, replace the entire callback with a concise TODO-only
+   async () => {} callback, removing every action and assertion.
+3. Perform the final executable-code cleanup after all other corrections.
+   Walk every step callback and remove unused fixture parameters (including
+   page), other unused destructured values, and unused locals. Delete an unused
+   Page Object instance together with its construction, then remove any
+   fixtures and locals that were used only to construct it. If only a TODO
+   remains, use async () => {} with the TODO as the sole body content. For
+   callbacks with real behavior, keep only bindings they genuinely use and
+   preserve the playwright-bdd argument positions for any used values.
+4. Recheck the whole file's imports after cleaning up callbacks. Remove every
+   unused import and every unused specifier within a combined import, including
+   PageLogin or any other POM class with no remaining code reference, expect
+   when no executable assertion uses it, and unused Playwright types such as
+   Page. Comments do not count as uses, and dummy reads do not justify retaining
+   dead code.
+5. Before returning the corrected TypeScript, scan every step one last time.
+   Confirm that every executable callback satisfies all Gherkin requirements,
+   including every compound clause, using all clearly required POM evidence.
+   No requirement may be skipped or invented. Verify every executed POM
+   member against the supplied POM, reject direct selectors and invented
+   values, and confirm the imported test object is used only for
+   createBdd(test). TODO-only callbacks must contain only their TODO.
+   No unused fixture, Page Object instance, destructured value, local, or
+   import may remain.
 `;
 }
