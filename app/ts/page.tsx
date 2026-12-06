@@ -1,80 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cleanDom } from "@/lib/domCleaner";
-import {
-  chunkDom,
-  type DomChunk,
-} from "@/lib/domChunker";
-
-type TestCaseFormat =
-  | "detailed"
-  | "bdd";
-
-type TestFocus =
-  | "critical"
-  | "smoke"
-  | "positive"
-  | "negative"
-  | "edge"
-  | "balanced";
-
-type TableTestCase = {
-  id: string;
-  title: string;
-  priority:
-    | "P1"
-    | "P2"
-    | "P3";
-  testSteps: string[];
-  expectedResult: string;
-  status: string;
-  bugId: string;
-};
-
-type BddScenario = {
-  id: string;
-  name: string;
-  tags: string[];
-  given: string[];
-  when: string[];
-  then: string[];
-};
-
-type GeneratedResult = {
-  success: boolean;
-
-  format:
-    TestCaseFormat;
-
-  testFocus?: TestFocus;
-
-  model?: string;
-
-  testCases?:
-    TableTestCase[];
-
-  feature?: string;
-
-  scenarios?:
-    BddScenario[];
-
-  workflow?: {
-    provider?: string;
-    processingMode?:
-      | "direct"
-      | "chunked";
-    originalDomLength?: number;
-    chunkCount?: number;
-    analyzedChunks?: number;
-    sourceContextLength?: number;
-    maximumTests?: number;
-    generated?: number;
-    approved?: number;
-    generatorModel?: string;
-    reviewerModel?: string;
-  };
-};
+import { chunkDom, type DomChunk } from "@/lib/domChunker";
+import { LLM_PROVIDER_LABELS } from "@/lib/llmConfig";
+import type { TestFocus } from "@/lib/prompts/testFocus";
+import { generateTestCasesFromSettings } from "@/lib/testCases/client";
+import { getTestCaseGenerationError } from "@/lib/testCases/providerConfig";
+import type { BddScenario, GeneratedResult, TableTestCase, TestCaseFormat } from "@/lib/testCases/types";
 
 // =====================================================
 // SAFE CLIENT FILE NAME
@@ -338,6 +271,9 @@ export default function Home() {
   ] =
     useState("");
 
+  const activeGeneration = useRef<AbortController | null>(null);
+  useEffect(() => () => activeGeneration.current?.abort(), []);
+
   // =====================================================
   // EXPORT FILE BASE NAME
   // =====================================================
@@ -353,148 +289,36 @@ export default function Home() {
   // GENERATE TESTS
   // =====================================================
 
-  const generateTests =
-    async () => {
-      if (!fileContent) {
-        alert(
-          "Please upload a DOM / HTML file first."
-        );
+  const generateTests = async () => {
+    if (!fileContent) {
+      alert("Please upload a DOM / HTML file first.");
+      return;
+    }
+    if (activeGeneration.current) return;
 
-        return;
-      }
+    const controller = new AbortController();
+    activeGeneration.current = controller;
+    setIsGenerating(true);
+    setError("");
+    setResult(null);
+    setCopyStatus("");
 
-      const apiKey =
-        sessionStorage.getItem(
-          "groqApiKey"
-        );
+    try {
+      const data = await generateTestCasesFromSettings({
+        dom: fileContent,
+        chunks: domChunks,
+        testFocus,
+        testCaseFormat,
+      }, controller.signal);
 
-      const generatorModel =
-        localStorage.getItem(
-          "generatorModel"
-        ) ||
-        "openai/gpt-oss-20b";
-
-      const reviewerModel =
-        localStorage.getItem(
-          "reviewerModel"
-        ) ||
-        "openai/gpt-oss-120b";
-
-      if (!apiKey) {
-        setError(
-          "Groq API key is not configured. Please configure it in Settings."
-        );
-
-        return;
-      }
-
-      try {
-        setIsGenerating(
-          true
-        );
-
-        setError("");
-
-        setResult(
-          null
-        );
-
-        setCopyStatus("");
-
-        const response =
-          await fetch(
-            "/api/generate-tc",
-            {
-              method:
-                "POST",
-
-              headers: {
-                "Content-Type":
-                  "application/json",
-              },
-
-              body:
-                JSON.stringify({
-                  dom:
-                    fileContent,
-
-                  chunks:
-                    domChunks,
-
-                  testFocus,
-
-                  testCaseFormat,
-
-                  apiKey,
-
-                  generatorModel,
-
-                  reviewerModel,
-                }),
-            }
-          );
-
-        const data =
-          await response.json();
-
-        if (!response.ok) {
-          throw new Error(
-            data.error ||
-              "Failed to generate regression test cases."
-          );
-        }
-
-        console.log(
-          "Backend response:",
-          data
-        );
-
-        console.log(
-          "Processing mode:",
-          data.workflow
-            ?.processingMode
-        );
-
-        console.log(
-          "Analyzed chunks:",
-          data.workflow
-            ?.analyzedChunks
-        );
-
-        console.log(
-          "Source context length:",
-          data.workflow
-            ?.sourceContextLength
-        );
-
-        setResult(
-          data
-        );
-
-      } catch (err) {
-        console.error(
-          "Generation error:",
-          err
-        );
-
-        if (
-          err instanceof Error
-        ) {
-          setError(
-            err.message
-          );
-        } else {
-          setError(
-            "Something went wrong."
-          );
-        }
-
-      } finally {
-        setIsGenerating(
-          false
-        );
-      }
-    };
+      if (!controller.signal.aborted) setResult(data);
+    } catch (error) {
+      if (!controller.signal.aborted) setError(getTestCaseGenerationError(error));
+    } finally {
+      activeGeneration.current = null;
+      if (!controller.signal.aborted) setIsGenerating(false);
+    }
+  };
 
   // =====================================================
   // COPY TABLE
@@ -871,6 +695,7 @@ export default function Home() {
               type="file"
               accept=".html,.txt"
               className="hidden"
+              disabled={isGenerating}
 
               onChange={async (
                 event
@@ -1007,6 +832,7 @@ export default function Home() {
                 value={
                   testFocus
                 }
+                disabled={isGenerating}
 
                 onChange={(
                   event
@@ -1073,6 +899,7 @@ export default function Home() {
                 value={
                   testCaseFormat
                 }
+                disabled={isGenerating}
 
                 onChange={(
                   event
@@ -1164,6 +991,7 @@ export default function Home() {
 
               {result.model && (
                 <div className="mt-3 inline-block rounded-lg bg-purple-50 px-4 py-2 text-sm font-medium text-purple-700">
+                  {LLM_PROVIDER_LABELS[result.workflow.provider]}{" · "}
                   {result.model}
                 </div>
               )}

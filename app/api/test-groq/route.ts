@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { CONNECTION_TEST_TIMEOUT_MS } from "@/lib/connectionTest";
+
 const ALLOWED_MODELS = [
   "openai/gpt-oss-20b",
   "openai/gpt-oss-120b",
@@ -12,6 +14,9 @@ function isAllowedModel(model: string): boolean {
 }
 
 export async function POST(request: Request) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), CONNECTION_TEST_TIMEOUT_MS);
+
   try {
     const body = await request.json();
 
@@ -76,6 +81,7 @@ export async function POST(request: Request) {
       "https://api.groq.com/openai/v1/chat/completions",
       {
         method: "POST",
+        signal: AbortSignal.any([controller.signal, request.signal]),
 
         headers: {
           Authorization:
@@ -104,13 +110,10 @@ export async function POST(request: Request) {
     // =========================================
 
     if (!response.ok) {
-      const errorText =
-        await response.text();
-
+      void response.body?.cancel().catch(() => undefined);
       console.error(
         "Groq connection failed:",
-        response.status,
-        errorText
+        response.status
       );
 
       if (
@@ -174,21 +177,18 @@ export async function POST(request: Request) {
           ?.message?.content || "OK",
     });
 
-  } catch (error) {
-    console.error(
-      "Groq connection test error:",
-      error
-    );
-
+  } catch {
+    const timedOut = controller.signal.aborted;
     return NextResponse.json(
       {
         success: false,
-        error:
-          "Unable to connect to Groq.",
+        error: timedOut ? "Groq connection timed out." : "Unable to connect to Groq.",
       },
       {
-        status: 500,
+        status: timedOut ? 504 : 500,
       }
     );
+  } finally {
+    clearTimeout(timeout);
   }
 }

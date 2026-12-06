@@ -1,13 +1,11 @@
 "use client";
 
-import {
-  useState,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 
-import {
-  cleanDom,
-} from "@/lib/domCleaner";
-
+import { cleanDom } from "@/lib/domCleaner";
+import { LLM_PROVIDER_LABELS } from "@/lib/llmConfig";
+import { generatePomFromSettings } from "@/lib/pom/client";
+import { getPomGenerationError, type PomResult } from "@/lib/pom/generatePom";
 import {
   LANGUAGE_OPTIONS,
   getFrameworkLabel,
@@ -17,30 +15,6 @@ import {
   type PomFramework,
   type PomLanguage,
 } from "@/lib/pomConfig";
-
-type PomResult = {
-  success: boolean;
-
-  className: string;
-
-  language:
-    PomLanguage;
-
-  framework:
-    PomFramework;
-
-  stackLabel:
-    string;
-
-  fileExtension:
-    string;
-
-  model:
-    string;
-
-  code:
-    string;
-};
 
 export default function PomPage() {
   const [
@@ -104,6 +78,9 @@ export default function PomPage() {
     setError,
   ] =
     useState("");
+
+  const activeGeneration = useRef<AbortController | null>(null);
+  useEffect(() => () => activeGeneration.current?.abort(), []);
 
   const availableFrameworks =
     getFrameworksForLanguage(
@@ -233,139 +210,39 @@ export default function PomPage() {
   // GENERATE POM
   // =====================================================
 
-  const generatePom =
-    async () => {
-      if (!domContent) {
-        setError(
-          "Please upload a DOM / HTML file."
-        );
+  const generatePom = async () => {
+    if (!domContent) {
+      setError("Please upload a DOM / HTML file.");
+      return;
+    }
+    if (!className.trim()) {
+      setError("Please enter a Page Object class name.");
+      return;
+    }
+    if (activeGeneration.current) return;
 
-        return;
-      }
+    const controller = new AbortController();
+    activeGeneration.current = controller;
+    setIsGenerating(true);
+    setError("");
+    setResult(null);
+    setCopied(false);
 
-      if (
-        !className.trim()
-      ) {
-        setError(
-          "Please enter a Page Object class name."
-        );
-
-        return;
-      }
-
-      const apiKey =
-        sessionStorage.getItem(
-          "groqApiKey"
-        );
-
-      const generatorModel =
-        localStorage.getItem(
-          "generatorModel"
-        ) ||
-        "openai/gpt-oss-20b";
-
-      const reviewerModel =
-        localStorage.getItem(
-          "reviewerModel"
-        ) ||
-        "openai/gpt-oss-120b";
-
-      if (!apiKey) {
-        setError(
-          "Groq API key is not configured. Please configure it in Settings."
-        );
-
-        return;
-      }
-
-      try {
-        setIsGenerating(
-          true
-        );
-
-        setError("");
-
-        setResult(
-          null
-        );
-
-        setCopied(
-          false
-        );
-
-        const response =
-          await fetch(
-            "/api/generate-pom",
-            {
-              method:
-                "POST",
-
-              headers: {
-                "Content-Type":
-                  "application/json",
-              },
-
-              body:
-                JSON.stringify({
-                  dom:
-                    domContent,
-
-                  className:
-                    className.trim(),
-
-                  language,
-
-                  framework,
-
-                  apiKey,
-
-                  generatorModel,
-
-                  reviewerModel,
-                }),
-            }
-          );
-
-        const data =
-          await response.json();
-
-        if (
-          !response.ok
-        ) {
-          throw new Error(
-            data.error ||
-              "Failed to generate Page Object Model."
-          );
-        }
-
-        setResult(
-          data
-        );
-
-      } catch (err) {
-        console.error(
-          "POM generation error:",
-          err
-        );
-
-        if (
-          err instanceof Error
-        ) {
-          setError(
-            err.message
-          );
-        } else {
-          setError(
-            "Something went wrong."
-          );
-        }
-
-      } finally {
-        setIsGenerating(
-          false
-        );
-      }
-    };
+    try {
+      const result = await generatePomFromSettings({
+        dom: domContent,
+        className: className.trim(),
+        language,
+        framework,
+      }, controller.signal);
+      if (!controller.signal.aborted) setResult(result);
+    } catch (error) {
+      if (!controller.signal.aborted) setError(getPomGenerationError(error));
+    } finally {
+      activeGeneration.current = null;
+      if (!controller.signal.aborted) setIsGenerating(false);
+    }
+  };
 
   // =====================================================
   // COPY CODE
@@ -579,6 +456,7 @@ export default function PomPage() {
                 type="file"
                 accept=".html,.htm,.txt"
                 className="hidden"
+                disabled={isGenerating}
 
                 onChange={
                   handleFileUpload
@@ -629,6 +507,7 @@ export default function PomPage() {
 
               <input
                 type="text"
+                disabled={isGenerating}
 
                 value={
                   className
@@ -674,6 +553,7 @@ export default function PomPage() {
                 value={
                   language
                 }
+                disabled={isGenerating}
 
                 onChange={(
                   event
@@ -728,6 +608,7 @@ export default function PomPage() {
                 value={
                   framework
                 }
+                disabled={isGenerating}
 
                 onChange={(
                   event
@@ -851,6 +732,7 @@ export default function PomPage() {
               </div>
 
               <div className="rounded-lg bg-purple-50 px-4 py-2 text-sm font-medium text-purple-700">
+                {LLM_PROVIDER_LABELS[result.workflow.provider]}{" · "}
                 {result.model}
               </div>
 
