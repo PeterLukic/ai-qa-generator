@@ -1,6 +1,11 @@
 import ts from "typescript";
 
-type StepKeyword = "Given" | "When" | "Then";
+export type StepKeyword = "Given" | "When" | "Then";
+
+export type RequiredMember = { member: string } & (
+  | { action?: string }
+  | { matcher: string }
+);
 
 function findStepCallback(text: string, keyword: StepKeyword, step: string) {
   const source = ts.createSourceFile("generated.steps.ts", text, ts.ScriptTarget.Latest, true);
@@ -33,7 +38,11 @@ export function hasTodoOnlyStep(text: string, keyword: StepKeyword, step: string
   });
 }
 
-function isVisibilityAssertion(statement: ts.Statement, property: string): boolean {
+function isMember(node: ts.Node | undefined, member: string): boolean {
+  return node !== undefined && ts.isPropertyAccessExpression(node) && node.name.text === member;
+}
+
+function usesMember(statement: ts.Statement, requirement: RequiredMember): boolean {
   if (!ts.isExpressionStatement(statement) || !ts.isAwaitExpression(statement.expression)) {
     return false;
   }
@@ -41,17 +50,43 @@ function isVisibilityAssertion(statement: ts.Statement, property: string): boole
   const call = statement.expression.expression;
   if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return false;
 
-  const matcher = call.expression;
-  if (matcher.name.text !== "toBeVisible" || !ts.isCallExpression(matcher.expression)) return false;
+  const { name, expression: receiver } = call.expression;
 
-  const assertion = matcher.expression;
-  const [target] = assertion.arguments;
-  return ts.isIdentifier(assertion.expression) && assertion.expression.text === "expect" &&
-    target !== undefined && ts.isPropertyAccessExpression(target) && target.name.text === property;
+  if ("matcher" in requirement) {
+    return name.text === requirement.matcher && ts.isCallExpression(receiver) &&
+      ts.isIdentifier(receiver.expression) && receiver.expression.text === "expect" &&
+      isMember(receiver.arguments[0], requirement.member);
+  }
+
+  if (requirement.action !== undefined) {
+    return name.text === requirement.action && isMember(receiver, requirement.member);
+  }
+
+  return name.text === requirement.member;
 }
 
-export function checksVisibilityInStep(text: string, step: string, property: string): boolean {
-  const callback = findStepCallback(text, "Then", step);
+export function stepUsesMember(text: string, keyword: StepKeyword, step: string, requirement: RequiredMember): boolean {
+  const callback = findStepCallback(text, keyword, step);
   return Boolean(callback && ts.isBlock(callback.body) &&
-    callback.body.statements.some((statement) => isVisibilityAssertion(statement, property)));
+    callback.body.statements.some((statement) => usesMember(statement, requirement)));
+}
+
+export function hasNamedImport(text: string, path: string, name: string): boolean {
+  const source = ts.createSourceFile("generated.steps.ts", text, ts.ScriptTarget.Latest);
+  return source.statements.some((statement) => {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== path || statement.importClause?.isTypeOnly) {
+      return false;
+    }
+
+    const bindings = statement.importClause?.namedBindings;
+    return bindings !== undefined && ts.isNamedImports(bindings) && bindings.elements.some((binding) =>
+      !binding.isTypeOnly && binding.name.text === name && (binding.propertyName ?? binding.name).text === name
+    );
+  });
+}
+
+export function importsOnlyFrom(text: string, paths: readonly string[]): boolean {
+  const { importedFiles } = ts.preProcessFile(text, true, true);
+  return importedFiles.every(({ fileName }) => paths.includes(fileName));
 }

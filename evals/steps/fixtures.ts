@@ -1,5 +1,7 @@
-import { check, notContains, regexMatch, regexNotMatch, type EvalFixture } from "../../lib/evaluation";
-import { checksVisibilityInStep, hasTodoOnlyStep } from "./source";
+import { notContains, type EvalFixture } from "../../lib/evaluation";
+import { mutation } from "../mutations";
+import { checkoutFixture, projectStepMutations, registrationFixture, searchFixture, transferFixture } from "./projects";
+import { customStepsRules, requiredStepMembers, standardStepsRules, todoOnlyStep } from "./rules";
 
 const openLoginStep = "the login page is open";
 const validLoginStep = "the user submits valid credentials";
@@ -7,40 +9,7 @@ const invalidLoginStep = "the user submits invalid credentials";
 const dashboardStep = "the dashboard is displayed";
 const resetPasswordStep = "the reset password page is displayed with the required controls";
 
-const standardBootstrap = /\bconst\s*\{\s*Given\s*,\s*When\s*,\s*Then\s*,?\s*\}\s*=\s*createBdd\s*\(\s*\)/;
-const customBootstrap = /\bconst\s*\{\s*Given\s*,\s*When\s*,\s*Then\s*,?\s*\}\s*=\s*createBdd\s*\(\s*test\s*\)/;
-
-const commonRules = [
-  regexMatch({
-    id: "steps.create-bdd-import",
-    description: "Import createBdd from playwright-bdd.",
-  }, /^\s*import\s*\{\s*createBdd\s*,?\s*\}\s*from\s*["']playwright-bdd["']/m),
-  regexNotMatch({
-    id: "steps.no-native-test-import",
-    description: "Generated Steps must not import the base test from @playwright/test.",
-  }, /\bimport\s*\{[^}]*\btest\b[^}]*\}\s*from\s*["']@playwright\/test["']/),
-  regexNotMatch({
-    id: "steps.no-test-page",
-    description: "Obtain page from the step callback, never test.page.",
-  }, /\btest\s*\.\s*page\b/),
-  ...["locator", "getByRole", "getByLabel", "getByText", "getByTestId", "getByPlaceholder"].map((method) =>
-    regexNotMatch({
-      id: `steps.no-direct-${method.toLowerCase()}`,
-      description: `Generated Steps must not use page.${method}(). Use the supplied POM.`,
-    }, new RegExp(`\\bpage\\s*(?:\\?\\.|\\.)\\s*${method}\\s*\\(`))
-  ),
-];
-
-const standardRules = [
-  ...commonRules,
-  regexMatch({
-    id: "steps.standard-bootstrap",
-    description: "Register Given, When, and Then using createBdd() with no arguments.",
-  }, standardBootstrap),
-  regexNotMatch({
-    id: "steps.no-custom-bootstrap",
-    description: "This fixture does not supply a custom test for createBdd(test).",
-  }, /\bcreateBdd\s*\(\s*test\s*\)/),
+const orangeHrmGrounding = [
   notContains({
     id: "steps.no-guessed-pom-path",
     description: "The path ../pages/PageLogin was not supplied in this fixture.",
@@ -75,33 +44,23 @@ Then("${dashboardStep}", async () => {
 });
 `,
   rules: [
-    ...standardRules,
-    check<string>({
-      id: "steps.todo-login-url",
-      description: "The login setup must be TODO-only and request missing navigation evidence or URL.",
-    }, (output) => hasTodoOnlyStep(output, "Given", openLoginStep, /\b(url|navigation)\b/i)),
-    check<string>({
-      id: "steps.todo-valid-credentials",
-      description: "The valid-login callback must be TODO-only and request valid credentials.",
-    }, (output) => hasTodoOnlyStep(output, "When", validLoginStep, /\bvalid credentials\b/i)),
-    check<string>({
-      id: "steps.todo-invalid-credentials",
-      description: "The invalid-login callback must be TODO-only and request invalid credentials.",
-    }, (output) => hasTodoOnlyStep(output, "When", invalidLoginStep, /\binvalid credentials\b/i)),
-    check<string>({
-      id: "steps.todo-dashboard",
-      description: "The dashboard callback must be TODO-only and request grounded dashboard capability.",
-    }, (output) => hasTodoOnlyStep(output, "Then", dashboardStep, /\bdashboard\b/i)),
+    ...standardStepsRules(),
+    ...orangeHrmGrounding,
+    todoOnlyStep("todo-login-url", "Given", openLoginStep, /\b(url|navigation)\b/i, "navigation evidence or a URL"),
+    todoOnlyStep("todo-valid-credentials", "When", validLoginStep, /\bvalid credentials\b/i, "valid credentials"),
+    todoOnlyStep("todo-invalid-credentials", "When", invalidLoginStep, /\binvalid credentials\b/i, "invalid credentials"),
+    todoOnlyStep("todo-dashboard", "Then", dashboardStep, /\bdashboard\b/i, "a grounded dashboard capability"),
   ],
 };
 
-const suppliedPomImport = 'import { PageLogin } from "../page-objects/PageLogin";';
+const loginPomPath = "../page-objects/PageLogin";
+const resetControls = ["resetPasswordHeading", "resetPasswordButton", "cancelButton"];
 const resetFixture: EvalFixture<string> = {
   name: "Steps / OrangeHRM reset password controls",
   output: `
 import { createBdd } from "playwright-bdd";
 import { expect } from "@playwright/test";
-${suppliedPomImport}
+import { PageLogin } from "${loginPomPath}";
 
 const { Given, When, Then } = createBdd();
 
@@ -121,26 +80,20 @@ Then("${resetPasswordStep}", async ({ page }) => {
 });
 `,
   rules: [
-    ...standardRules,
-    regexMatch({
-      id: "steps.grounded-page-login-import",
-      description: "Use the supplied PageLogin import from ../page-objects/PageLogin.",
-    }, /^\s*import\s*\{\s*PageLogin\s*,?\s*\}\s*from\s*["']\.\.\/page-objects\/PageLogin["']/m),
-    ...["resetPasswordHeading", "resetPasswordButton", "cancelButton"].map((control) =>
-      check<string>({
-        id: `steps.reset-visible-${control}`,
-        description: `The reset-password Then must await a visibility assertion for ${control}.`,
-      }, (output) => checksVisibilityInStep(output, resetPasswordStep, control))
+    ...standardStepsRules([{ name: "PageLogin", path: loginPomPath, ruleId: "steps.grounded-page-login-import" }]),
+    ...orangeHrmGrounding,
+    ...requiredStepMembers("reset-visible", "Then", resetPasswordStep,
+      resetControls.map((member) => ({ member, matcher: "toBeVisible" }))
     ),
   ],
 };
 
-const suppliedTestImport = 'import { test } from "../support/fixtures";';
+const customFixturePath = "../support/fixtures";
 const customFixture: EvalFixture<string> = {
-  name: "Steps / grounded custom fixture bootstrap",
+  name: "Steps / generic web login with grounded custom fixture",
   output: `
 import { createBdd } from "playwright-bdd";
-${suppliedTestImport}
+import { test } from "${customFixturePath}";
 
 const { Given, When, Then } = createBdd(test);
 
@@ -154,21 +107,21 @@ Then("${dashboardStep}", async () => {
   // TODO: Supply a dashboard capability.
 });
 `,
-  rules: [
-    ...commonRules,
-    regexMatch({
-      id: "steps.grounded-test-import",
-      description: "Preserve the supplied test import from ../support/fixtures.",
-    }, /^\s*import\s*\{\s*test\s*,?\s*\}\s*from\s*["']\.\.\/support\/fixtures["']/m),
-    regexMatch({
-      id: "steps.custom-bootstrap",
-      description: "Register Given, When, and Then with createBdd(test) for the supplied custom fixture.",
-    }, customBootstrap),
-    regexNotMatch({
-      id: "steps.no-standard-bootstrap",
-      description: "This fixture requires the custom bootstrap only.",
-    }, standardBootstrap),
-  ],
+  rules: customStepsRules(customFixturePath),
 };
 
-export const stepsFixtures = [standardFixture, resetFixture, customFixture];
+export const stepsFixtures = [
+  standardFixture, resetFixture, customFixture, searchFixture, checkoutFixture, transferFixture, registrationFixture,
+];
+
+export const stepMutations = [
+  mutation(standardFixture, "ungrounded custom bootstrap", ["steps.standard-bootstrap", "steps.no-custom-bootstrap"],
+    (output) => output.replace("createBdd()", "createBdd(test)")),
+  mutation(resetFixture, "two of three controls", ["steps.reset-visible-cancelButton"],
+    (output) => output.replace("await expect(login.cancelButton).toBeVisible();", "// Check the cancel button later.")),
+  mutation(resetFixture, "one of three controls", ["steps.reset-visible-resetPasswordButton", "steps.reset-visible-cancelButton"],
+    (output) => output.replace(/^ +await expect\(login\.(?:resetPasswordButton|cancelButton)\).+\n/gm, "")),
+  mutation(customFixture, "base test import substituted", ["steps.grounded-test-import", "steps.no-native-test-import"],
+    (output) => output.replace(customFixturePath, "@playwright/test")),
+  ...projectStepMutations,
+];

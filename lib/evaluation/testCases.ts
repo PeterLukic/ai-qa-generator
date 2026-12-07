@@ -73,10 +73,23 @@ export function createTestCaseRules(maximumTests: number): readonly EvalRule<unk
     }, (output) => record(output)?.format !== "detailed" ||
       entriesMatch(output, (entry) => typeof entry.priority === "string" && priorities.has(entry.priority))),
     check({
+      id: "test-cases.steps",
+      description: "Each detailed test case must have at least one non-empty step.",
+    }, (output) => record(output)?.format !== "detailed" ||
+      entriesMatch(output, (entry) => hasStepLines(entry.testSteps))),
+    check({
       id: "test-cases.expected-results",
       description: "Each detailed test case must have a non-empty expected result.",
     }, (output) => record(output)?.format !== "detailed" ||
       entriesMatch(output, (entry) => isNonEmptyString(entry.expectedResult))),
+    check({
+      id: "test-cases.bdd-structure",
+      description: "BDD output must have a feature and each scenario must have an array of non-empty tags.",
+    }, (output) => {
+      const result = record(output);
+      return result?.format !== "bdd" || (isNonEmptyString(result.feature) &&
+        entriesMatch(output, (entry) => Array.isArray(entry.tags) && entry.tags.every(isNonEmptyString)));
+    }),
     check({
       id: "test-cases.bdd-steps",
       description: "Each BDD scenario must have non-empty Given, When, and Then steps.",
