@@ -1,12 +1,28 @@
 import { accountForm } from "../evals/pom/fixtures";
+import { loginFixture } from "../evals/steps/fixtures";
 import { checkoutFixture, searchFixture, transferFixture } from "../evals/steps/projects";
 import { negativeLogin } from "../evals/testCases/fixtures";
+import { benchmarkScenarios, type BenchmarkScenarioMetadata } from "../lib/benchmark/scenarios";
+import type { EvalRule } from "../lib/evaluation";
 import type { BenchmarkScenario } from "./types";
 
-export const scenarios: ReadonlyMap<string, BenchmarkScenario> = new Map<string, BenchmarkScenario>([
-  ["steps-search", { workflow: "steps", domain: "search", rules: searchFixture.rules }],
-  ["steps-checkout", { workflow: "steps", domain: "checkout", rules: checkoutFixture.rules }],
-  ["steps-transfer", { workflow: "steps", domain: "banking", rules: transferFixture.rules }],
-  ["testcases-login", { workflow: "testCases", domain: "authentication", rules: negativeLogin.rules }],
-  ["pom-playwright-form", { workflow: "pom", domain: "profile", rules: accountForm.rules }],
-]);
+const rulesById = {
+  "steps-search": searchFixture.rules,
+  "steps-checkout": checkoutFixture.rules,
+  "steps-transfer": transferFixture.rules,
+  "steps-login": loginFixture.rules,
+  "testcases-login": negativeLogin.rules,
+  "pom-playwright-form": accountForm.rules,
+} satisfies {
+  [Scenario in BenchmarkScenarioMetadata as Scenario["id"]]:
+    readonly EvalRule<Scenario["workflow"] extends "testCases" ? unknown : string>[];
+};
+
+export const scenarios: ReadonlyMap<string, BenchmarkScenario> = new Map(
+  benchmarkScenarios.map<[string, BenchmarkScenario]>(({ id, workflow, domain }) => [
+    id,
+    workflow === "testCases"
+      ? { workflow, domain, rules: rulesById[id] }
+      : { workflow, domain, rules: rulesById[id] },
+  ]),
+);

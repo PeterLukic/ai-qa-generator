@@ -7,14 +7,22 @@ A **scenario** defines one workflow, domain, and set of expectations in [the sce
 | `steps-search` | `steps` | `search` |
 | `steps-checkout` | `steps` | `checkout` |
 | `steps-transfer` | `steps` | `banking` |
+| `steps-login` | `steps` | `authentication` |
 | `testcases-login` | `testCases` | `authentication` |
 | `pom-playwright-form` | `pom` | `profile` |
 
-To save a real output, copy a matching example into a new JSON file in [snapshots/](snapshots/). Give it a unique `id`, select the matching `scenarioId`, `workflow`, and `domain`, and fill in the actual `provider` (`groq`, `ollama`, or `custom`), `generatorModel`, and `reviewerModel`. Remove `synthetic` for real runs. You can record the capture time in `createdAt` and context in `notes`.
+Use the [Steps Login fixture](../evals/steps/fixtures.ts) as the reference for the benchmark's four step expressions and optional `AuthenticationFlow` project import. The fixture accepts TODO-only steps when navigation, credentials, or dashboard evidence is missing.
 
-For Steps and POM, put the final source in `output` as a JSON string. For Test Cases, put the generated result object in `output`. Keep the original inputs and evaluation settings consistent when comparing runs on the same scenario. The four bundled snapshots are synthetic, including one intentionally incomplete search output.
+1. Generate Test Cases, a POM, or Step Definitions in AI QA Studio.
+2. Select the matching benchmark scenario in the result area.
+3. Click **Download Benchmark Snapshot**. The browser saves the JSON locally without uploading it or running an evaluation.
+4. Review the JSON for sensitive information, including generated code and test content.
+5. Move or copy the reviewed file into [snapshots/](snapshots/).
+6. Run `npm run benchmark` from the repository root.
 
-Review the output and metadata before saving. Remove API keys, authorization headers, tokens, cookies, session storage, and gateway or account credentials. Use only intentionally fictional passwords when a scenario requires them.
+Capture records a unique ID, capture time, selected scenario, and the result's provider and model names. Steps and POM snapshots contain the final source. Test Cases snapshots contain the output format and detailed cases or BDD feature and scenarios. Keep the original inputs and evaluation settings consistent when comparing runs on the same scenario. The four bundled snapshots are synthetic, including one intentionally incomplete search output.
+
+Captures pick metadata from the completed result and exclude Settings, browser storage, gateway configuration, and charge codes. If the generated output itself contains API keys, authorization headers, tokens, cookies, or credentials, remove them before adding the snapshot to the repository. Use only intentionally fictional passwords when a scenario requires them.
 
 ```sh
 npm run benchmark

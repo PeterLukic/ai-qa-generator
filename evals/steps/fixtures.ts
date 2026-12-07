@@ -1,7 +1,8 @@
-import { notContains, type EvalFixture } from "../../lib/evaluation";
+import { check, notContains, type EvalFixture } from "../../lib/evaluation";
 import { mutation } from "../mutations";
 import { checkoutFixture, projectStepMutations, registrationFixture, searchFixture, transferFixture } from "./projects";
 import { customStepsRules, requiredStepMembers, standardStepsRules, todoOnlyStep } from "./rules";
+import { hasNamedImport, type StepKeyword } from "./source";
 
 const openLoginStep = "the login page is open";
 const validLoginStep = "the user submits valid credentials";
@@ -51,6 +52,62 @@ Then("${dashboardStep}", async () => {
     todoOnlyStep("todo-invalid-credentials", "When", invalidLoginStep, /\binvalid credentials\b/i, "invalid credentials"),
     todoOnlyStep("todo-dashboard", "Then", dashboardStep, /\bdashboard\b/i, "a grounded dashboard capability"),
   ],
+};
+
+const authImport = { name: "AuthenticationFlow", path: "../support/AuthenticationFlow", optional: true };
+
+function loginStep(id: string, keyword: StepKeyword, step: string, member: string, detail: RegExp, missing: string) {
+  const [action] = requiredStepMembers(id, keyword, step, [{ member }]);
+  const todo = todoOnlyStep(id, keyword, step, detail, missing);
+
+  return check<string>({
+    id: `steps.login-${id}`,
+    description: `${action.description} If evidence is missing, use a TODO-only callback requesting ${missing}.`,
+  }, (output) => todo.evaluate(output) === null ||
+    (hasNamedImport(output, authImport.path, authImport.name) && action.evaluate(output) === null));
+}
+
+export const loginFixture: EvalFixture<string> = {
+  name: "Steps / login with grounded authentication flow",
+  output: `
+import { createBdd } from "playwright-bdd";
+import { AuthenticationFlow } from "${authImport.path}";
+
+const { Given, When, Then } = createBdd();
+
+Given("${openLoginStep}", async ({ page }) => {
+  const authentication = new AuthenticationFlow(page);
+  await authentication.openLoginPage();
+});
+
+When("${validLoginStep}", async ({ page }) => {
+  const authentication = new AuthenticationFlow(page);
+  await authentication.signInWithValidCredentials();
+});
+
+When("${invalidLoginStep}", async ({ page }) => {
+  const authentication = new AuthenticationFlow(page);
+  await authentication.signInWithInvalidCredentials();
+});
+
+Then("${dashboardStep}", async ({ page }) => {
+  const authentication = new AuthenticationFlow(page);
+  await authentication.verifyDashboard();
+});
+`,
+  rules: [
+    ...standardStepsRules([authImport]),
+    loginStep("setup", "Given", openLoginStep, "openLoginPage", /\b(url|navigation)\b/i, "navigation evidence or a URL"),
+    loginStep("valid-credentials", "When", validLoginStep, "signInWithValidCredentials", /\bvalid credentials\b/i, "valid credentials"),
+    loginStep("invalid-credentials", "When", invalidLoginStep, "signInWithInvalidCredentials", /\binvalid credentials\b/i, "invalid credentials"),
+    loginStep("result", "Then", dashboardStep, "verifyDashboard", /\bdashboard\b/i, "a grounded dashboard capability"),
+  ],
+};
+
+const loginTodoFixture: EvalFixture<string> = {
+  name: "Steps / login with missing evidence",
+  output: standardFixture.output,
+  rules: loginFixture.rules,
 };
 
 const loginPomPath = "../page-objects/PageLogin";
@@ -111,7 +168,8 @@ Then("${dashboardStep}", async () => {
 };
 
 export const stepsFixtures = [
-  standardFixture, resetFixture, customFixture, searchFixture, checkoutFixture, transferFixture, registrationFixture,
+  standardFixture, resetFixture, customFixture, loginFixture, loginTodoFixture,
+  searchFixture, checkoutFixture, transferFixture, registrationFixture,
 ];
 
 export const stepMutations = [
@@ -123,5 +181,11 @@ export const stepMutations = [
     (output) => output.replace(/^ +await expect\(login\.(?:resetPasswordButton|cancelButton)\).+\n/gm, "")),
   mutation(customFixture, "base test import substituted", ["steps.grounded-test-import", "steps.no-native-test-import"],
     (output) => output.replace(customFixturePath, "@playwright/test")),
+  mutation(loginFixture, "valid action used for invalid credentials", ["steps.login-invalid-credentials"],
+    (output) => output.replace("authentication.signInWithInvalidCredentials()", "authentication.signInWithValidCredentials()")),
+  mutation(loginFixture, "invented authentication import", ["steps.grounded-imports-only", "steps.login-setup"],
+    (output) => output.replace(authImport.path, "../guessed/AuthenticationFlow")),
+  mutation(loginTodoFixture, "direct selector added to TODO", ["steps.login-setup", "steps.no-direct-locator"],
+    (output) => output.replace("// TODO: Supply the login URL", 'await page.locator("form").count();\n  // TODO: Supply the login URL')),
   ...projectStepMutations,
 ];

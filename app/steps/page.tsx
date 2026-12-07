@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 
+import { BenchmarkSnapshotDownload } from "@/app/components/BenchmarkSnapshotDownload";
 import { LLM_PROVIDER_LABELS } from "@/lib/llmConfig";
 import { generateStepsFromSettings } from "@/lib/steps/client";
 import { getStepsGenerationError, type StepsResult } from "@/lib/steps/generateSteps";
@@ -499,6 +500,8 @@ export default function StepsPage() {
                 </button>
               </div>
             </div>
+
+            <BenchmarkSnapshotDownload workflow="steps" result={result} />
 
             <div className="overflow-hidden rounded-xl bg-gray-950">
               <div className="flex items-center justify-between border-b border-gray-800 px-5 py-3 text-sm text-gray-400">

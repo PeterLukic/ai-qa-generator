@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { BenchmarkSnapshotDownload } from "@/app/components/BenchmarkSnapshotDownload";
 import { cleanDom } from "@/lib/domCleaner";
 import { LLM_PROVIDER_LABELS } from "@/lib/llmConfig";
 import { generatePomFromSettings } from "@/lib/pom/client";
@@ -795,6 +796,8 @@ export default function PomPage() {
               </div>
 
             </div>
+
+            <BenchmarkSnapshotDownload workflow="pom" result={result} />
 
             {/* CODE */}
 

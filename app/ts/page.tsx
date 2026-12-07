@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { BenchmarkSnapshotDownload } from "@/app/components/BenchmarkSnapshotDownload";
 import { cleanDom } from "@/lib/domCleaner";
 import { chunkDom, type DomChunk } from "@/lib/domChunker";
 import { LLM_PROVIDER_LABELS } from "@/lib/llmConfig";
@@ -1030,6 +1031,8 @@ export default function Home() {
               )}
 
             </div>
+
+            <BenchmarkSnapshotDownload workflow="testCases" result={result} />
 
             {/* =====================================================
                 TABLE TEST CASES

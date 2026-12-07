@@ -1,7 +1,7 @@
 import { check, regexMatch, regexNotMatch } from "../../lib/evaluation";
 import { hasNamedImport, hasTodoOnlyStep, importsOnlyFrom, stepUsesMember, type RequiredMember, type StepKeyword } from "./source";
 
-type ProjectImport = { name: string; path: string; ruleId?: string };
+type ProjectImport = { name: string; path: string; ruleId?: string; optional?: boolean };
 
 const standardBootstrap = /\bconst\s*\{\s*Given\s*,\s*When\s*,\s*Then\s*,?\s*\}\s*=\s*createBdd\s*\(\s*\)/;
 const customBootstrap = /\bconst\s*\{\s*Given\s*,\s*When\s*,\s*Then\s*,?\s*\}\s*=\s*createBdd\s*\(\s*test\s*\)/;
@@ -34,10 +34,13 @@ function groundedImports(projectImports: readonly ProjectImport[]) {
       id: "steps.grounded-imports-only",
       description: `Import only from supplied modules: ${paths.join(", ")}.`,
     }, (output) => importsOnlyFrom(output, paths)),
-    ...projectImports.map(({ name, path, ruleId }) => check<string>({
+    ...projectImports.map(({ name, path, ruleId, optional }) => check<string>({
       id: ruleId ?? `steps.grounded-import-${name}`,
-      description: `Use the supplied ${name} import from ${path}.`,
-    }, (output) => hasNamedImport(output, path, name))),
+      description: optional
+        ? `If importing from ${path}, use the supplied ${name} import.`
+        : `Use the supplied ${name} import from ${path}.`,
+    }, (output) => hasNamedImport(output, path, name) ||
+      (optional === true && importsOnlyFrom(output, paths.filter((allowed) => allowed !== path))))),
   ];
 }
 
