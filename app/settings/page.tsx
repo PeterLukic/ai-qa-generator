@@ -362,7 +362,7 @@ function ProviderForm() {
         </label>
         {provider !== "groq" && (
           <p className="mt-2 text-sm text-gray-600">
-            Create Test Cases and POM use your saved provider. Step Definitions use your saved Groq settings.
+            Create Test Cases, POM, and Step Definitions use your saved provider.
           </p>
         )}
       </div>

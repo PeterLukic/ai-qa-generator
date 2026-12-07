@@ -1,27 +1,21 @@
 "use client";
 
 import {
+  useEffect,
+  useRef,
   useState,
   type ChangeEvent,
   type Dispatch,
   type SetStateAction,
 } from "react";
 
+import { LLM_PROVIDER_LABELS } from "@/lib/llmConfig";
+import { generateStepsFromSettings } from "@/lib/steps/client";
+import { getStepsGenerationError, type StepsResult } from "@/lib/steps/generateSteps";
+
 type UploadedSource = {
   fileName: string;
   content: string;
-};
-
-type StepsResult = {
-  success: boolean;
-  model: string;
-  code: string;
-  context?: {
-    existingSteps: boolean;
-    pageManager: boolean;
-    testData: boolean;
-    utilities: boolean;
-  };
 };
 
 type SourceUploadProps = {
@@ -146,17 +140,25 @@ export default function StepsPage() {
   const [error, setError] =
     useState("");
 
+  const activeGeneration = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    activeGeneration.current?.abort();
+    activeGeneration.current = null;
+  }, []);
+
   const clearGeneratedState = () => {
+    activeGeneration.current?.abort();
+    activeGeneration.current = null;
+    setIsGenerating(false);
     setResult(null);
     setCopied(false);
     setError("");
   };
 
-  const handleFileUpload = (
+  const handleFileUpload = async (
+    event: ChangeEvent<HTMLInputElement>,
     setSource: Dispatch<SetStateAction<UploadedSource>>,
     validateJson = false
-  ) => async (
-    event: ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
 
@@ -176,13 +178,10 @@ export default function StepsPage() {
         content,
       });
       clearGeneratedState();
-    } catch (uploadError) {
-      console.error("File reading error:", uploadError);
-
+    } catch {
       if (validateJson) {
         setSource(EMPTY_SOURCE);
-        setResult(null);
-        setCopied(false);
+        clearGeneratedState();
       }
 
       setError(
@@ -208,75 +207,42 @@ export default function StepsPage() {
       setError("Please upload a BDD feature file.");
       return;
     }
-
     if (!pom.content.trim()) {
       setError("Please upload a Page Object Model.");
       return;
     }
+    if (activeGeneration.current) return;
 
-    const apiKey = sessionStorage.getItem("groqApiKey");
-    const generatorModel =
-      localStorage.getItem("generatorModel") ||
-      "openai/gpt-oss-20b";
-    const reviewerModel =
-      localStorage.getItem("reviewerModel") ||
-      "openai/gpt-oss-120b";
-
-    if (!apiKey) {
-      setError(
-        "Groq API key is not configured. Please configure it in Settings."
-      );
-      return;
-    }
+    const controller = new AbortController();
+    activeGeneration.current = controller;
+    setIsGenerating(true);
+    setError("");
+    setResult(null);
+    setCopied(false);
 
     try {
-      setIsGenerating(true);
-      setError("");
-      setResult(null);
-      setCopied(false);
-
-      const response = await fetch("/api/generate-steps", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          featureContent: feature.content,
-          pomContent: pom.content,
-          existingStepsContent: existingSteps.content,
-          pageManagerContent: pageManager.content,
-          testDataContent: testData.content,
-          utilitiesContent: utilities.content,
-          featureFileName: feature.fileName,
-          pomFileName: pom.fileName,
-          existingStepsFileName: existingSteps.fileName,
-          pageManagerFileName: pageManager.fileName,
-          testDataFileName: testData.fileName,
-          utilitiesFileName: utilities.fileName,
-          apiKey,
-          generatorModel,
-          reviewerModel,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error || "Failed to generate step definitions."
-        );
-      }
-
-      setResult(data);
-    } catch (generationError) {
-      console.error("Step generation error:", generationError);
-      setError(
-        generationError instanceof Error
-          ? generationError.message
-          : "Something went wrong."
-      );
+      const data = await generateStepsFromSettings({
+        featureContent: feature.content,
+        pomContent: pom.content,
+        existingStepsContent: existingSteps.content,
+        pageManagerContent: pageManager.content,
+        testDataContent: testData.content,
+        utilitiesContent: utilities.content,
+        featureFileName: feature.fileName,
+        pomFileName: pom.fileName,
+        existingStepsFileName: existingSteps.fileName,
+        pageManagerFileName: pageManager.fileName,
+        testDataFileName: testData.fileName,
+        utilitiesFileName: utilities.fileName,
+      }, controller.signal);
+      if (!controller.signal.aborted) setResult(data);
+    } catch (error) {
+      if (!controller.signal.aborted) setError(getStepsGenerationError(error));
     } finally {
-      setIsGenerating(false);
+      if (activeGeneration.current === controller) {
+        activeGeneration.current = null;
+        setIsGenerating(false);
+      }
     }
   };
 
@@ -371,7 +337,7 @@ export default function StepsPage() {
               prominent
               accent="purple"
               source={feature}
-              onChange={handleFileUpload(setFeature)}
+              onChange={(event) => handleFileUpload(event, setFeature)}
             />
 
             <SourceUpload
@@ -384,7 +350,7 @@ export default function StepsPage() {
               prominent
               accent="blue"
               source={pom}
-              onChange={handleFileUpload(setPom)}
+              onChange={(event) => handleFileUpload(event, setPom)}
             />
           </div>
 
@@ -409,7 +375,7 @@ export default function StepsPage() {
               formats=".ts or .txt"
               required={false}
               source={existingSteps}
-              onChange={handleFileUpload(setExistingSteps)}
+              onChange={(event) => handleFileUpload(event, setExistingSteps)}
             />
 
             <SourceUpload
@@ -420,7 +386,7 @@ export default function StepsPage() {
               formats=".ts or .txt"
               required={false}
               source={pageManager}
-              onChange={handleFileUpload(setPageManager)}
+              onChange={(event) => handleFileUpload(event, setPageManager)}
             />
 
             <SourceUpload
@@ -431,7 +397,7 @@ export default function StepsPage() {
               formats=".json"
               required={false}
               source={testData}
-              onChange={handleFileUpload(setTestData, true)}
+              onChange={(event) => handleFileUpload(event, setTestData, true)}
             />
 
             <SourceUpload
@@ -442,7 +408,7 @@ export default function StepsPage() {
               formats=".ts or .txt"
               required={false}
               source={utilities}
-              onChange={handleFileUpload(setUtilities)}
+              onChange={(event) => handleFileUpload(event, setUtilities)}
             />
           </div>
 
@@ -482,6 +448,7 @@ export default function StepsPage() {
               </div>
 
               <div className="rounded-lg bg-purple-50 px-4 py-2 text-sm font-medium text-purple-700">
+                {LLM_PROVIDER_LABELS[result.workflow.provider]}{" · "}
                 Generator + Reviewer: {result.model}
               </div>
             </div>

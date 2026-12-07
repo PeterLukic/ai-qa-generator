@@ -91,7 +91,8 @@ GROUNDING APPLIES TO THE ENTIRE OUTPUT FILE
 =====================================================
 
 - Apply the same grounding rules to executable code, all line/block comments,
-  TODOs, examples inside comments, commented-out code, and suggested snippets.
+  TODOs, examples inside comments, commented-out code, suggested snippets,
+  and every import path.
   Never invent URLs, selectors, credentials, application text, expected
   messages, application states, IDs, labels, roles, paths, or values.
 - Literal test values must be explicitly supplied by the Feature, its
@@ -115,6 +116,36 @@ Examples of TODO wording (adapt to the supplied Feature and POM):
 // TODO: Supply invalid credentials via Feature parameters or Test Data.
 // TODO: Add a dashboard locator or assertion helper to the supplied POM.
 // TODO: Add Forgot Password interaction to the supplied POM.
+
+=====================================================
+IMPORT PATH GROUNDING
+=====================================================
+
+- Every emitted module specifier must be grounded, including type-only and
+  dynamic imports. A syntactically valid import is still wrong if its path was
+  invented. The generated candidate is never evidence for an import path.
+- Reuse exact imports or explicit path conventions supplied in Existing Steps,
+  PageManager, Utilities, filenames with path context, or other project files
+  when they establish the module path for the generated Steps file. Preserve
+  grounded imports that are actually used.
+- A basename such as PageLogin.ts and an exported class such as PageLogin do
+  not establish a folder or a relative import, including a same-directory
+  import. Do not invent paths such as ../pages/, ../support/, ../fixtures/,
+  src/pages/, tests/pages/, or aliases such as @/.
+- Apply this rule to every project dependency, including POM, PageManager,
+  helper, Test Data, and fixture imports. Use ../support/fixtures only if the
+  supplied project context establishes that exact fixture path. Reuse a plain
+  Playwright-BDD setup with package imports only when the setup and imports are
+  explicitly supported. Do not assume a replacement test fixture or alias.
+- If an import path is unknown, emit a concise non-executable TODO like this.
+  // TODO: Import PageLogin using the actual project path.
+  Name the real required export when known and omit the unsupported import
+  and every reference to its missing binding. Do not guess a replacement path
+  or put a placeholder import in code or comments.
+- If a callback needs a dependency with an unknown import path, apply the
+  existing TODO-only rule to that callback. If the step registration itself
+  needs an ungrounded fixture import, leave a plain-prose TODO for that setup
+  and omit unresolved registrations. Keep all independently grounded steps.
 `;
 
 export const STEPS_EXECUTION_RULES = `
@@ -122,7 +153,24 @@ export const STEPS_EXECUTION_RULES = `
 RUNTIME FIXTURES
 =====================================================
 
-- The imported Playwright test object is only for createBdd(test). Never read
+- With standard Playwright-BDD fixtures, use the built-in bootstrap below.
+  This task establishes the playwright-bdd package import and createBdd()
+  for that setup, even when no custom fixture import is supplied.
+
+  import { createBdd } from "playwright-bdd";
+  const { Given, When, Then } = createBdd();
+
+- Use createBdd(test) only when supplied project context explicitly grounds a
+  custom test fixture and its exact import path. Reuse that exact import.
+  For example, when Existing Steps shows import { test } from "../support/fixtures",
+  reuse that import with createBdd(test). The example alone is not evidence.
+- Do not import test from @playwright/test to bootstrap createBdd, including as
+  a substitute for an unknown custom fixture path. Keep any grounded expect
+  or type import that the implementation actually uses.
+- A missing custom fixture path does not block standard step registrations.
+  Apply the existing TODO-only rule to any step that actually needs a custom
+  fixture whose path or binding is missing.
+- The grounded custom test object is only for createBdd(test). Never read
   runtime fixtures from it, including test.page, test.context, test.browser,
   or any other fixture property. This also applies to aliases, bracket access,
   and destructuring from the imported test object.
@@ -282,10 +330,8 @@ PROJECT CONTEXT
 - State: reuse a safe fixture/context pattern visible in supplied sources. Never
   create global mutable state. If cross-step state is required and no safe pattern
   exists, add a clear TODO rather than inventing architecture.
-- Imports: infer paths only from supplied evidence. When an exact project path
-  cannot be determined, use the conservative fixture fallback
-  import { test } from "../support/fixtures"; and a simple, clearly adaptable
-  relative import based on the real POM/PageManager/helper filename and export.
+- Imports: use the import-path grounding rules above. Uploaded basenames alone
+  cannot resolve a dependency.
 
 =====================================================
 NAVIGATION, ACTIONS, AND ASSERTIONS
@@ -297,8 +343,8 @@ NAVIGATION, ACTIONS, AND ASSERTIONS
 - Do not add waitForLoadState, waitForTimeout, reload, page.evaluate, scrolling,
   mouse, or keyboard actions merely to make a descriptive step contain code.
 - A descriptive step may be intentionally empty with a concise comment.
-- Then steps may use expect from @playwright/test when required, unless supplied
-  conventions clearly provide expect elsewhere.
+- Then steps may use expect from a grounded source, such as @playwright/test
+  when the established setup supports it, or a supplied project export.
 - Assertions involving application elements must use exposed POM locators or
   legitimate public POM methods. If any required observation is unsupported,
   make the whole step TODO-only.
@@ -307,8 +353,9 @@ NAVIGATION, ACTIONS, AND ASSERTIONS
 PLAYWRIGHT-BDD OUTPUT
 =====================================================
 
-- Use import { createBdd } from "playwright-bdd".
-- Create Given, When, and Then with createBdd(test); never create an And helper.
+- Use the fixture bootstrap above for Given, When, and Then. Default to
+  createBdd() and use createBdd(test) only with a grounded custom test import.
+  Never create an And helper.
 - In executable steps, keep only the fixture bindings, destructured values,
   and locals actually used by the implementation. Construct a Page Object
   only if the step uses the instance. Preserve the step expression and the
@@ -323,9 +370,11 @@ PLAYWRIGHT-BDD OUTPUT
 ${formatStepsSourceContext(input)}
 
 Before returning the file, scan executable code and comments for unsupported
-values, URLs, selectors, application text, and example implementations. Remove
-unsupported content. Recheck every step for runtime fixture access through the
-imported test object. Compare each executable callback against every requirement
+values, URLs, selectors, application text, import paths, and example
+implementations. Remove unsupported content. Verify each import against supplied
+evidence and leave grounded TODOs for dependencies with unknown paths.
+Recheck every step for runtime fixture access through the imported test object.
+Compare each executable callback against every requirement
 in its Gherkin sentence, including each compound clause and each clearly required
 POM-backed observation. If its full behavior cannot be grounded, use a TODO-only
 callback. Verify coverage, And/But mapping, parameter binding, collisions with

@@ -87,19 +87,19 @@ The final file must satisfy every item:
 - If PageManager is supplied, only its real API and supported ownership pattern
   are used; no duplicate Page Object is instantiated when it owns that object.
 - No fixture name, context property, test-data key, helper export, or import path
-  is fabricated. A simple adaptable relative POM import is acceptable when the
-  exact path cannot be inferred.
+  is fabricated. Verify every import path against the supplied context using
+  the import-path grounding rules.
 - No global mutable state is introduced. Use a visible safe context pattern or TODO.
 - No URL is invented. page.goto is used only with an exact supplied URL.
 - No unnecessary wait, timeout, reload, evaluate, scroll, mouse, keyboard, or
   other browser action is used to pad a descriptive step.
 - Descriptive steps may be intentionally empty with a concise comment.
 - A missing required capability makes the whole step TODO-only.
-- import { createBdd } from "playwright-bdd" is used for generated definitions.
-- The real project test/createBdd convention is followed when supplied; otherwise
-  use import { test } from "../support/fixtures" as the conservative fallback.
-- expect comes from @playwright/test when required unless a supplied convention
-  clearly provides it elsewhere.
+- Check the BDD bootstrap against the shared runtime fixture rules. Require
+  createBdd() for standard fixtures and remove any unnecessary test import.
+  Use createBdd(test) only with the exact grounded custom test import.
+- Use expect from the established @playwright/test setup or a grounded project
+  export when a step needs it.
 - The result is valid, concise TypeScript and valid playwright-bdd structure.
 
 Do not modify or reproduce the Feature, POM, PageManager, Test Data, Utilities,
@@ -125,7 +125,19 @@ FINAL REVIEW BEFORE RETURNING THE FILE
    forbidden code. Remove unsupported details wherever they appear or replace
    them with a grounded plain-prose TODO if they identify a real gap. Do not
    move rejected code into comments.
-2. Compare each corrected callback against every requirement in the original
+2. Inspect the BDD bootstrap. Without a grounded custom fixture, require
+   const { Given, When, Then } = createBdd(); and remove the bootstrap test
+   import from @playwright/test or any other unsupported source. When the
+   custom fixture and exact path are grounded, preserve that import and use
+   createBdd(test). Never substitute @playwright/test for it.
+   Inspect every import. Ask whether this exact module path is supported by
+   the supplied project context. Preserve valid, used imports and apply the shared
+   grounding rules to each fixture, POM, PageManager, data, and helper import.
+   Remove unsupported imports and add concise TODOs asking for the real paths.
+   Do not substitute another guess, leave unresolved bindings, or use the
+   candidate as evidence. Make dependent callbacks TODO-only and omit any
+   registration that lacks a grounded setup.
+3. Compare each corrected callback against every requirement in the original
    Gherkin, including all compound actions and observations. If any part is
    missing, consult the supplied POM/context and add it only if the entire
    step can be implemented with grounded evidence. Verify each required input,
@@ -134,7 +146,7 @@ FINAL REVIEW BEFORE RETURNING THE FILE
    actual callback fixtures where needed. If any required part remains
    unsupported, replace the entire callback with a concise TODO-only
    async () => {} callback, removing every action and assertion.
-3. Perform the final executable-code cleanup after all other corrections.
+4. Perform the final executable-code cleanup after all other corrections.
    Walk every step callback and remove unused fixture parameters (including
    page), other unused destructured values, and unused locals. Delete an unused
    Page Object instance together with its construction, then remove any
@@ -142,20 +154,22 @@ FINAL REVIEW BEFORE RETURNING THE FILE
    remains, use async () => {} with the TODO as the sole body content. For
    callbacks with real behavior, keep only bindings they genuinely use and
    preserve the playwright-bdd argument positions for any used values.
-4. Recheck the whole file's imports after cleaning up callbacks. Remove every
+5. Recheck the whole file's imports after cleaning up callbacks. Remove every
    unused import and every unused specifier within a combined import, including
    PageLogin or any other POM class with no remaining code reference, expect
    when no executable assertion uses it, and unused Playwright types such as
    Page. Comments do not count as uses, and dummy reads do not justify retaining
    dead code.
-5. Before returning the corrected TypeScript, scan every step one last time.
+6. Before returning the corrected TypeScript, scan every step one last time.
    Confirm that every executable callback satisfies all Gherkin requirements,
    including every compound clause, using all clearly required POM evidence.
    No requirement may be skipped or invented. Verify every executed POM
    member against the supplied POM, reject direct selectors and invented
-   values, and confirm the imported test object is used only for
-   createBdd(test). TODO-only callbacks must contain only their TODO.
-   No unused fixture, Page Object instance, destructured value, local, or
-   import may remain.
+   values, and confirm any grounded custom test object is used only for
+   createBdd(test). Standard fixtures must use createBdd() without a test
+   import for bootstrap. TODO-only callbacks must contain only their TODO.
+   Confirm every remaining import path is grounded, with no guessed alias or
+   POM/fixture location. No unused fixture, Page Object instance, destructured
+   value, local, or import may remain.
 `;
 }
