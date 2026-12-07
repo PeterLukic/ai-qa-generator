@@ -49,8 +49,6 @@ export function readSnapshots(directory: string): BenchmarkSnapshot[] {
     .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
     .map((entry) => entry.name)
     .sort();
-  if (files.length === 0) throw new Error("No benchmark snapshot JSON files were found.");
-
   const ids = new Set<string>();
   return files.map((file) => {
     const snapshot = parseSnapshot(readFileSync(join(directory, file), "utf8"), file);

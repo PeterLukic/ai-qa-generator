@@ -1,10 +1,10 @@
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { evaluate, type EvalResult } from "../lib/evaluation";
+import { evaluate } from "../lib/evaluation";
 import { readSnapshots } from "./readSnapshots";
+import { createReport, printReport, renderMarkdown, type BenchmarkResult } from "./report";
 import { scenarios } from "./scenarios";
 import type { BenchmarkSnapshot } from "./types";
-
-type BenchmarkResult = Omit<BenchmarkSnapshot, "output"> & EvalResult;
 
 function evaluateSnapshot({ output, ...snapshot }: BenchmarkSnapshot): BenchmarkResult {
   const scenario = scenarios.get(snapshot.scenarioId);
@@ -20,60 +20,33 @@ function evaluateSnapshot({ output, ...snapshot }: BenchmarkSnapshot): Benchmark
   return { ...snapshot, ...evaluate(output, scenario.rules) };
 }
 
-function summarize(results: readonly BenchmarkResult[]) {
-  const runs = results.length;
-  const passed = results.filter((result) => result.passed).length;
-  const averageScore = results.reduce((sum, result) => sum + result.score, 0) / runs;
-  return { runs, passed, failed: runs - passed, averageScore };
-}
-
-function groupBy(results: readonly BenchmarkResult[], field: "provider" | "workflow") {
-  const groups = new Map<string, BenchmarkResult[]>();
-  for (const result of results) {
-    const key = result[field];
-    const group = groups.get(key);
-    if (group) group.push(result);
-    else groups.set(key, [result]);
-  }
-  return Object.fromEntries([...groups].map(([key, group]) => [key, summarize(group)] as const));
-}
-
-function printGroups(heading: string, groups: Record<string, ReturnType<typeof summarize>>) {
-  console.log(`\n${heading}`);
-  for (const [label, { runs, passed, averageScore }] of Object.entries(groups)) {
-    console.log(`  ${label}: ${runs} run(s), ${passed} passed, avg ${averageScore.toFixed(1)}%`);
-  }
-}
-
 function run(args: readonly string[]): number {
-  if (args.some((arg) => arg !== "--strict" && arg !== "--json")) {
-    throw new Error("Usage: npm run benchmark -- [--strict] [--json]");
+  const options = ["--strict", "--json", "--real-only", "--report"];
+  if (args.some((arg) => !options.includes(arg))) {
+    throw new Error("Usage: npm run benchmark -- [--strict] [--json] [--real-only] [--report]");
   }
 
-  const results = readSnapshots(resolve("benchmarks", "snapshots")).map(evaluateSnapshot);
-  const totals = summarize(results);
-  const providers = groupBy(results, "provider");
-  const workflows = groupBy(results, "workflow");
+  const realOnly = args.includes("--real-only");
+  const snapshots = readSnapshots(resolve("benchmarks", "snapshots"));
+  if (snapshots.length === 0 && !realOnly) {
+    throw new Error("No benchmark snapshot JSON files were found.");
+  }
+  const report = createReport(snapshots
+    .filter((snapshot) => !realOnly || snapshot.synthetic !== true)
+    .map(evaluateSnapshot));
 
+  const writeReport = args.includes("--report");
+  if (writeReport) {
+    writeFileSync(resolve("benchmarks", "report.md"), renderMarkdown(report, new Date().toISOString()), "utf8");
+  }
   if (args.includes("--json")) {
-    console.log(JSON.stringify({ results, totals, providers, workflows }, null, 2));
+    console.log(JSON.stringify(report, null, 2));
   } else {
-    for (const result of results) {
-      const { passed, score, id, synthetic, workflow, provider, scenarioId, generatorModel, reviewerModel, findings } = result;
-      console.log(`${passed ? "PASS" : "FAIL"}  ${id}  ${score.toFixed(1)}%${synthetic ? "  [sample]" : ""}`);
-      console.log(`  ${workflow} | ${provider} | ${scenarioId}`);
-      console.log(`  generator: ${generatorModel} | reviewer: ${reviewerModel}`);
-      for (const { severity, ruleId, message } of findings) {
-        console.log(`  ${severity} [${ruleId}] ${message}`);
-      }
-    }
-
-    console.log(`\n${totals.passed}/${totals.runs} snapshots passed (${totals.failed} failed), avg ${totals.averageScore.toFixed(1)}%.`);
-    printGroups("Provider summary", providers);
-    printGroups("Workflow summary", workflows);
+    printReport(report);
+    if (writeReport) console.log("\nReport written to benchmarks/report.md");
   }
 
-  return args.includes("--strict") && totals.failed > 0 ? 1 : 0;
+  return args.includes("--strict") && report.totals.failed > 0 ? 1 : 0;
 }
 
 try {

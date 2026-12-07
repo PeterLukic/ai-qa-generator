@@ -1,5 +1,6 @@
 import { check, notContains, type EvalFixture } from "../../lib/evaluation";
 import { mutation } from "../mutations";
+import { orangeHrmCriticalLoginFixture, orangeHrmCriticalLoginMutations } from "./orangehrmLogin";
 import { checkoutFixture, projectStepMutations, registrationFixture, searchFixture, transferFixture } from "./projects";
 import { customStepsRules, requiredStepMembers, standardStepsRules, todoOnlyStep } from "./rules";
 import { hasNamedImport, type StepKeyword } from "./source";
@@ -168,7 +169,7 @@ Then("${dashboardStep}", async () => {
 };
 
 export const stepsFixtures = [
-  standardFixture, resetFixture, customFixture, loginFixture, loginTodoFixture,
+  standardFixture, resetFixture, customFixture, loginFixture, loginTodoFixture, orangeHrmCriticalLoginFixture,
   searchFixture, checkoutFixture, transferFixture, registrationFixture,
 ];
 
@@ -187,5 +188,6 @@ export const stepMutations = [
     (output) => output.replace(authImport.path, "../guessed/AuthenticationFlow")),
   mutation(loginTodoFixture, "direct selector added to TODO", ["steps.login-setup", "steps.no-direct-locator"],
     (output) => output.replace("// TODO: Supply the login URL", 'await page.locator("form").count();\n  // TODO: Supply the login URL')),
+  ...orangeHrmCriticalLoginMutations,
   ...projectStepMutations,
 ];

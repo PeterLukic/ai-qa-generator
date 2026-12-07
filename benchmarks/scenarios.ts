@@ -1,5 +1,6 @@
 import { accountForm } from "../evals/pom/fixtures";
 import { loginFixture } from "../evals/steps/fixtures";
+import { orangeHrmCriticalLoginFixture } from "../evals/steps/orangehrmLogin";
 import { checkoutFixture, searchFixture, transferFixture } from "../evals/steps/projects";
 import { negativeLogin } from "../evals/testCases/fixtures";
 import { benchmarkScenarios, type BenchmarkScenarioMetadata } from "../lib/benchmark/scenarios";
@@ -11,6 +12,7 @@ const rulesById = {
   "steps-checkout": checkoutFixture.rules,
   "steps-transfer": transferFixture.rules,
   "steps-login": loginFixture.rules,
+  "steps-orangehrm-login-critical": orangeHrmCriticalLoginFixture.rules,
   "testcases-login": negativeLogin.rules,
   "pom-playwright-form": accountForm.rules,
 } satisfies {
