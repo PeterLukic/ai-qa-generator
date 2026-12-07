@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "types": ["node"],
+    "allowJs": false,
+    "noEmit": false,
+    "incremental": false,
+    "plugins": [],
+    "rootDir": "..",
+    "outDir": "../out/evaluation"
+  },
+  "include": ["./**/*.ts", "../lib/evaluation/**/*.ts"]
+}
