@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "eval": "tsc -p evals/tsconfig.json && node out/evaluation/evals/run.js"
+    "eval": "tsc -p evals/tsconfig.json && node out/evaluation/evals/run.js",
+    "benchmark": "tsc -p benchmarks/tsconfig.json && node out/benchmark/benchmarks/run.js"
   },
   "dependencies": {
     "exceljs": "^4.4.0",

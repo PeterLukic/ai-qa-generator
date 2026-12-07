@@ -1,0 +1,12 @@
+{
+  "id": "steps-search-ollama-sample",
+  "workflow": "steps",
+  "domain": "search",
+  "scenarioId": "steps-search",
+  "provider": "ollama",
+  "generatorModel": "sample-ollama-generator",
+  "reviewerModel": "sample-ollama-reviewer",
+  "synthetic": true,
+  "notes": "Synthetic example omitting search submission to demonstrate a reported quality failure.",
+  "output": "import { expect } from \"@playwright/test\";\nimport { createBdd } from \"playwright-bdd\";\nimport { SearchPage } from \"../pages/SearchPage\";\n\nconst { Given, When, Then } = createBdd();\n\nGiven(\"the search page is open\", async () => {\n  // TODO: Supply a URL or a grounded navigation method for the search page.\n});\n\nWhen(\"the user searches for {string}\", async ({ page }, query: string) => {\n  const search = new SearchPage(page);\n  await search.queryField.fill(query);\n});\n\nThen(\"a list of matching results is displayed\", async ({ page }) => {\n  const search = new SearchPage(page);\n  await expect(search.resultList).toBeVisible();\n});\n\nThen(\"an empty search state is displayed\", async () => {\n  // TODO: Supply an empty-state assertion in SearchPage.\n});\n"
+}

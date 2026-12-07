@@ -1,0 +1,12 @@
+{
+  "id": "pom-playwright-form-custom-sample",
+  "workflow": "pom",
+  "domain": "profile",
+  "scenarioId": "pom-playwright-form",
+  "provider": "custom",
+  "generatorModel": "sample-custom-generator",
+  "reviewerModel": "sample-custom-reviewer",
+  "synthetic": true,
+  "notes": "Synthetic Playwright Page Object for an account profile form.",
+  "output": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class AccountPage {\n  private readonly displayNameInput: Locator;\n  private readonly saveButton: Locator;\n\n  constructor(page: Page) {\n    this.displayNameInput = page.getByLabel(\"Display name\");\n    this.saveButton = page.getByRole(\"button\", { name: \"Save changes\" });\n  }\n\n  async saveDisplayName(name: string): Promise<void> {\n    await this.displayNameInput.fill(name);\n    await this.saveButton.click();\n  }\n}\n"
+}

@@ -1,0 +1,7 @@
+{
+  "extends": "../evals/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../out/benchmark"
+  },
+  "include": ["./**/*.ts"]
+}

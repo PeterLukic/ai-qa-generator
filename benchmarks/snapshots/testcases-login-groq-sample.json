@@ -1,0 +1,46 @@
+{
+  "id": "testcases-login-groq-sample",
+  "workflow": "testCases",
+  "domain": "authentication",
+  "scenarioId": "testcases-login",
+  "provider": "groq",
+  "generatorModel": "sample-groq-generator",
+  "reviewerModel": "sample-groq-reviewer",
+  "synthetic": true,
+  "notes": "Synthetic detailed test-case output for negative authentication.",
+  "output": {
+    "success": true,
+    "testFocus": "smoke",
+    "format": "detailed",
+    "model": "sample-groq-generator",
+    "workflow": {
+      "provider": "groq",
+      "generatorModel": "sample-groq-generator",
+      "reviewerModel": "sample-groq-reviewer",
+      "processingMode": "direct",
+      "originalDomLength": 248,
+      "chunkCount": 1,
+      "analyzedChunks": 1,
+      "sourceContextLength": 248,
+      "testFocus": "smoke",
+      "maximumTests": 3,
+      "generated": 1,
+      "approved": 1
+    },
+    "testCases": [
+      {
+        "id": "AUTH-001",
+        "title": "Keep the login form open after an invalid password",
+        "priority": "P1",
+        "testSteps": [
+          "Enter the username configured for the test account.",
+          "Enter the invalid password supplied by Test Data.",
+          "Submit the login form."
+        ],
+        "expectedResult": "Sign-in is denied and the login form remains available for another attempt.",
+        "status": "",
+        "bugId": ""
+      }
+    ]
+  }
+}

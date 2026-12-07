@@ -2,7 +2,7 @@ import type { EvalFixture } from "../../lib/evaluation";
 import { mutation } from "../mutations";
 import { pomRules } from "./rules";
 
-const accountForm: EvalFixture<string> = {
+export const accountForm: EvalFixture<string> = {
   name: "POM / TypeScript Playwright account form",
   output: `
 import type { Locator, Page } from "@playwright/test";

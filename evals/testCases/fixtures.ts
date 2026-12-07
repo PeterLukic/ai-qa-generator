@@ -71,7 +71,7 @@ function bddFixture(name: string, feature: string, scenario: BddScenario) {
   return { name, output, rules };
 }
 
-const negativeLogin = detailedFixture("Test Cases / negative authentication", {
+export const negativeLogin = detailedFixture("Test Cases / negative authentication", {
   id: "AUTH-001",
   title: "Reject an invalid password",
   priority: "P1",
